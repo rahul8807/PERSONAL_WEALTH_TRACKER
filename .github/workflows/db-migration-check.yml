@@ -1,0 +1,72 @@
+name: DB Migration Check
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - 'db/migration/**'
+      - 'src/main/resources/db/migration/**'
+
+permissions:
+  contents: read
+
+jobs:
+  migration-safety:
+    name: Validate Flyway Migration Safety
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate migration naming and version collisions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          shopt -s nullglob
+          files=(db/migration/*.sql src/main/resources/db/migration/*.sql)
+
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "No migration SQL files found in expected directories."
+            exit 0
+          fi
+
+          echo "Validating ${#files[@]} migration files..."
+
+          versions=()
+          for f in "${files[@]}"; do
+            base="$(basename "$f")"
+            if [[ ! "$base" =~ ^V[0-9]+__.+\.sql$ ]]; then
+              echo "Invalid migration filename: $f"
+              echo "Expected format: V{number}__description.sql"
+              exit 1
+            fi
+
+            ver="${base%%__*}"
+            versions+=("$ver")
+
+            # High-risk statement warning gate.
+            if grep -Eiq '(^|[[:space:]])DROP[[:space:]]+(TABLE|COLUMN)|TRUNCATE[[:space:]]+TABLE' "$f"; then
+              echo "Potentially destructive SQL detected in: $f"
+              echo "Use phased/expand-contract strategy for production safety."
+              exit 1
+            fi
+          done
+
+          # Detect duplicate versions.
+          dups=$(printf '%s\n' "${versions[@]}" | sort | uniq -d || true)
+          if [[ -n "$dups" ]]; then
+            echo "Duplicate migration versions found:"
+            echo "$dups"
+            exit 1
+          fi
+
+      - name: Optional Maven verify
+        shell: bash
+        run: |
+          if [[ -f "pom.xml" ]]; then
+            mvn -B -ntp -DskipTests verify
+          else
+            echo "No pom.xml found. Skipping Maven verify."
+          fi

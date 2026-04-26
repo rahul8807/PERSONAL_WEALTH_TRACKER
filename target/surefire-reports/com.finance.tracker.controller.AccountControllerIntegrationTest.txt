@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: com.finance.tracker.controller.AccountControllerIntegrationTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.985 s -- in com.finance.tracker.controller.AccountControllerIntegrationTest

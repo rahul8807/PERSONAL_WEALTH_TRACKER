@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "./scripts/session-banner.sh",
+        "powershell": "./scripts/session-banner.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 10
+      },
+      {
+        "type": "prompt",
+        "prompt": "Repository policy reminder: use DTO boundaries, avoid secrets in code/logs, avoid destructive commands, and keep Azure operations least-privileged."
+      }
+    ],
+    "userPromptSubmitted": [
+      {
+        "type": "command",
+        "bash": "./scripts/log-prompt.sh",
+        "powershell": "./scripts/log-prompt.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "type": "command",
+        "bash": "./scripts/pre-tool-policy.sh",
+        "powershell": "./scripts/pre-tool-policy.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 15
+      },
+      {
+        "type": "command",
+        "bash": "./scripts/pre-tool-path-guard.sh",
+        "powershell": "./scripts/pre-tool-path-guard.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 15
+      }
+    ],
+    "postToolUse": [
+      {
+        "type": "command",
+        "bash": "./scripts/post-tool-compliance.sh",
+        "powershell": "./scripts/post-tool-compliance.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 15
+      },
+      {
+        "type": "command",
+        "bash": "./scripts/post-tool-workflow-check.sh",
+        "powershell": "./scripts/post-tool-workflow-check.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 15
+      }
+    ],
+    "sessionEnd": [
+      {
+        "type": "command",
+        "bash": "./scripts/session-end-summary.sh",
+        "powershell": "./scripts/session-end-summary.ps1",
+        "cwd": ".github/hooks",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}

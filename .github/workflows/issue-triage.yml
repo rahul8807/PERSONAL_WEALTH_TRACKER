@@ -1,0 +1,82 @@
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: '0 2 * * *'
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    name: Label and Route New Issues
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Apply labels by keyword
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            if (!issue) return;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const text = `${issue.title}\n${issue.body || ''}`.toLowerCase();
+            const labels = new Set();
+
+            if (/(security|vulnerability|xss|sqli|token|auth)/.test(text)) labels.add('security');
+            if (/(bug|error|exception|fail|broken)/.test(text)) labels.add('bug');
+            if (/(feature|enhancement|request)/.test(text)) labels.add('enhancement');
+            if (/(docs|documentation|readme)/.test(text)) labels.add('documentation');
+            if (/(sev1|critical|outage|production down)/.test(text)) labels.add('sev1');
+
+            if (labels.size > 0) {
+              // Ensure labels exist before applying.
+              for (const name of labels) {
+                try {
+                  await github.rest.issues.getLabel({ owner, repo, name });
+                } catch (e) {
+                  if (e.status === 404) {
+                    await github.rest.issues.createLabel({
+                      owner,
+                      repo,
+                      name,
+                      color: 'C2E0C6',
+                    });
+                  } else {
+                    throw e;
+                  }
+                }
+              }
+
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: issue.number,
+                labels: [...labels],
+              });
+            }
+
+  stale-sweep:
+    name: Mark and Close Stale Issues
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Run stale policy
+        uses: actions/stale@v9
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          stale-issue-message: 'This issue has gone quiet and is now marked stale. Comment to keep it active.'
+          close-issue-message: 'Closing stale issue due to inactivity. Reopen with new context if needed.'
+          days-before-stale: 21
+          days-before-close: 7
+          stale-issue-label: stale
+          exempt-issue-labels: security,sev1,pinned

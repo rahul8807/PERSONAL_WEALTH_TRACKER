@@ -1,0 +1,137 @@
+name: QA Automation
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_suite:
+        description: "Test suite to run"
+        required: true
+        default: "smoke"
+        type: choice
+        options:
+          - smoke
+          - regression
+      target_base_url:
+        description: "Base URL for API testing (example: https://api.example.com)"
+        required: false
+        type: string
+  schedule:
+    - cron: '30 2 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-automation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa-api-tests:
+    name: API QA Automation
+    runs-on: ubuntu-latest
+    env:
+      QA_TEST_SUITE: ${{ inputs.test_suite || 'regression' }}
+      QA_BASE_URL: ${{ inputs.target_base_url || vars.QA_BASE_URL }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Newman
+        run: |
+          npm install -g newman newman-reporter-htmlextra
+
+      - name: Resolve QA collection paths
+        id: qa_paths
+        shell: bash
+        run: |
+          COLLECTION="qa/postman/finance-tracker.postman_collection.json"
+          ENV_FILE="qa/postman/finance-tracker.postman_environment.json"
+
+          if [[ -f "$COLLECTION" ]]; then
+            echo "collection=$COLLECTION" >> "$GITHUB_OUTPUT"
+            echo "has_collection=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_collection=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ -f "$ENV_FILE" ]]; then
+            echo "envfile=$ENV_FILE" >> "$GITHUB_OUTPUT"
+            echo "has_env=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_env=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run Newman API tests
+        if: steps.qa_paths.outputs.has_collection == 'true'
+        shell: bash
+        run: |
+          mkdir -p qa-reports
+
+          if [[ -z "${QA_BASE_URL}" ]]; then
+            echo "::warning::QA_BASE_URL not provided. Use repo variable QA_BASE_URL or workflow input target_base_url."
+          fi
+
+          extra_env=""
+          if [[ "${{ steps.qa_paths.outputs.has_env }}" == "true" ]]; then
+            extra_env="--environment ${{ steps.qa_paths.outputs.envfile }}"
+          fi
+
+          newman run "${{ steps.qa_paths.outputs.collection }}" \
+            $extra_env \
+            --env-var "baseUrl=${QA_BASE_URL}" \
+            --env-var "testSuite=${QA_TEST_SUITE}" \
+            --reporters cli,htmlextra,json \
+            --reporter-htmlextra-export qa-reports/newman-report.html \
+            --reporter-json-export qa-reports/newman-report.json
+
+      - name: Fail if no QA collection found
+        if: steps.qa_paths.outputs.has_collection != 'true'
+        run: |
+          echo "::error::QA collection not found at qa/postman/finance-tracker.postman_collection.json"
+          echo "Create Postman collection + optional environment file to enable automated QA API tests."
+          exit 1
+
+      - name: Upload QA reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-automation-reports
+          path: qa-reports/**
+          if-no-files-found: ignore
+          retention-days: 21
+
+  qa-java-regression:
+    name: Java QA Regression Hooks
+    runs-on: ubuntu-latest
+    needs: qa-api-tests
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run QA-tagged Java tests if available
+        shell: bash
+        run: |
+          if [[ ! -f "pom.xml" ]]; then
+            echo "No pom.xml found. Skipping QA Java regression hooks."
+            exit 0
+          fi
+
+          if [[ -d "src/test" ]] && find src/test -type f \( -name "*E2E*.java" -o -name "*Qa*.java" -o -name "*Regression*.java" \) | grep -q .; then
+            mvn -B -ntp -DfailIfNoTests=false -Dtest='*E2E*,*Qa*,*Regression*' test
+          else
+            echo "No QA-tagged Java tests found (*E2E*, *Qa*, *Regression*)."
+          fi

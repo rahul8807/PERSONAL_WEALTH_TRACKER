@@ -1,0 +1,86 @@
+name: Dependency Maintenance
+
+on:
+  schedule:
+    - cron: '45 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  dependabot-pr-hygiene:
+    name: Dependabot PR Hygiene
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Label and summarize open Dependabot PRs
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const requiredLabels = [
+              { name: 'dependencies', color: '0366D6', description: 'Dependency update related' },
+              { name: 'maintenance', color: 'FBCA04', description: 'Maintenance or hygiene task' },
+              { name: 'auto-triage', color: '0E8A16', description: 'Automatically triaged item' },
+            ];
+
+            for (const label of requiredLabels) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: label.name });
+              } catch (e) {
+                if (e.status === 404) {
+                  await github.rest.issues.createLabel({ owner, repo, ...label });
+                } else {
+                  throw e;
+                }
+              }
+            }
+
+            const prs = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const dependabotPrs = prs.filter(pr => pr.user?.login === 'dependabot[bot]');
+
+            for (const pr of dependabotPrs) {
+              await github.rest.issues.addLabels({
+                owner,
+                repo,
+                issue_number: pr.number,
+                labels: ['dependencies'],
+              });
+            }
+
+            const staleDependabot = dependabotPrs.filter(pr => {
+              const updatedAt = new Date(pr.updated_at).getTime();
+              const days = (Date.now() - updatedAt) / (1000 * 60 * 60 * 24);
+              return days >= 14;
+            });
+
+            const title = '[Auto] Weekly dependency maintenance summary';
+            const body = [
+              'Automated dependency hygiene report.',
+              '',
+              `- Open Dependabot PRs: ${dependabotPrs.length}`,
+              `- Stale Dependabot PRs (>=14d): ${staleDependabot.length}`,
+              '',
+              '## Stale PRs',
+              ...(staleDependabot.length
+                ? staleDependabot.map(pr => `- #${pr.number} ${pr.title}`)
+                : ['- None']),
+            ].join('\n');
+
+            await github.rest.issues.create({
+              owner,
+              repo,
+              title,
+              body,
+              labels: ['dependencies', 'maintenance', 'auto-triage'],
+            });

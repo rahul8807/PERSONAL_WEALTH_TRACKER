@@ -1,0 +1,12 @@
+package com.finance.tracker;
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class PersonalWealthTrackerApplication {
+
+  public static void main(String[] args) {
+    SpringApplication.run(PersonalWealthTrackerApplication.class, args);
+  }
+}

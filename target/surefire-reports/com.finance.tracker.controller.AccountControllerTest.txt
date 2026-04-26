@@ -1,0 +1,28 @@
+-------------------------------------------------------------------------------
+Test set: com.finance.tracker.controller.AccountControllerTest
+-------------------------------------------------------------------------------
+Tests run: 6, Failures: 2, Errors: 0, Skipped: 0, Time elapsed: 0.811 s <<< FAILURE! -- in com.finance.tracker.controller.AccountControllerTest
+com.finance.tracker.controller.AccountControllerTest.updateAccount_validRequest_returns200AndUpdated -- Time elapsed: 0.025 s <<< FAILURE!
+java.lang.AssertionError: No value at JSON path "$.data.name"
+	at org.springframework.test.util.JsonPathExpectationsHelper.evaluateJsonPath(JsonPathExpectationsHelper.java:302)
+	at org.springframework.test.util.JsonPathExpectationsHelper.assertValue(JsonPathExpectationsHelper.java:73)
+	at org.springframework.test.web.servlet.result.JsonPathResultMatchers.lambda$value$0(JsonPathResultMatchers.java:87)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.finance.tracker.controller.AccountControllerTest.updateAccount_validRequest_returns200AndUpdated(AccountControllerTest.java:170)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+Caused by: com.jayway.jsonpath.PathNotFoundException: Missing property in path $['data']
+
+com.finance.tracker.controller.AccountControllerTest.createAccount_validRequest_returns201AndAccount -- Time elapsed: 0.013 s <<< FAILURE!
+java.lang.AssertionError: No value at JSON path "$.data.id"
+	at org.springframework.test.util.JsonPathExpectationsHelper.evaluateJsonPath(JsonPathExpectationsHelper.java:302)
+	at org.springframework.test.util.JsonPathExpectationsHelper.assertValue(JsonPathExpectationsHelper.java:73)
+	at org.springframework.test.web.servlet.result.JsonPathResultMatchers.lambda$value$0(JsonPathResultMatchers.java:87)
+	at org.springframework.test.web.servlet.MockMvc$1.andExpect(MockMvc.java:214)
+	at com.finance.tracker.controller.AccountControllerTest.createAccount_validRequest_returns201AndAccount(AccountControllerTest.java:82)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+Caused by: com.jayway.jsonpath.PathNotFoundException: Missing property in path $['data']
+

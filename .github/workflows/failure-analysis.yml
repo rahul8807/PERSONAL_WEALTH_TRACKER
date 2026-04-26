@@ -1,0 +1,73 @@
+name: Failure Analysis
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - CD to AKS
+      - CodeQL Analysis
+      - DB Migration Check
+      - QA Automation
+      - Release
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  create-incident-issue:
+    name: Create Incident Issue for Failed Runs
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Create incident issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const requiredLabels = [
+              { name: 'incident', color: 'B60205', description: 'Production or workflow incident' },
+              { name: 'auto-triage', color: '0E8A16', description: 'Automatically triaged item' },
+            ];
+
+            for (const label of requiredLabels) {
+              try {
+                await github.rest.issues.getLabel({ owner, repo, name: label.name });
+              } catch (e) {
+                if (e.status === 404) {
+                  await github.rest.issues.createLabel({ owner, repo, ...label });
+                } else {
+                  throw e;
+                }
+              }
+            }
+
+            const title = `[Auto][Failure] ${run.name} failed on ${run.head_branch}`;
+            const body = [
+              'Automated workflow failure analysis ticket.',
+              '',
+              `- Workflow: ${run.name}`,
+              `- Branch: ${run.head_branch}`,
+              `- Commit: ${run.head_sha}`,
+              `- Trigger: ${run.event}`,
+              `- Run URL: ${run.html_url}`,
+              '',
+              '## Triage Checklist',
+              '- [ ] Reproduce locally or in CI',
+              '- [ ] Identify root cause',
+              '- [ ] Decide mitigation/rollback',
+              '- [ ] Add regression test or guard',
+            ].join('\n');
+
+            await github.rest.issues.create({
+              owner,
+              repo,
+              title,
+              body,
+              labels: ['incident', 'auto-triage']
+            });
